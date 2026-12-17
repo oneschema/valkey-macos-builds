@@ -2,7 +2,6 @@
 set -euo pipefail
 
 branch=automation/valkey-updates
-python3 scripts/valkey_versions.py update versions.sha256
 if git diff --quiet -- versions.sha256; then
   exit 0
 fi
@@ -22,11 +21,12 @@ fi
 
 if [[ -n $tree ]]; then
   commit=$(git commit-tree "$tree" "${parents[@]}" -m 'chore: update pinned Valkey releases')
-  git push origin "$commit:refs/heads/$branch"
+  git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+    push origin "$commit:refs/heads/$branch"
 fi
 
 pr=$(gh pr list --state open --base main --head "$branch" --json number --jq '.[0].number // empty')
 if [[ -z $pr ]]; then
   gh pr create --title 'chore: update pinned Valkey releases' --base main --head "$branch" \
-    --body 'Updates the source checksums for the newest stable upstream Valkey release in each supported major. Verify the new checksums against the upstream Valkey hashes before merging.'
+    --body 'Updates the source checksums for the newest stable upstream Valkey release in each supported major. The update job compares new pins with published Valkey hashes where available; see its logs for any missing published hashes.'
 fi

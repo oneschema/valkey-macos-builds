@@ -1,6 +1,9 @@
 import unittest
+from unittest.mock import patch
+from io import BytesIO
+import hashlib
 
-from valkey_versions import latest, update
+from valkey_versions import HASHES, UPSTREAM, latest, source_checksum, update
 
 
 def pin(version, digit="a"):
@@ -33,3 +36,28 @@ class VersionTests(unittest.TestCase):
     def test_duplicate_major_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "major 7"):
             update([pin("7.2.9"), pin("7.2.10")], [], None)
+
+    def test_source_checksum_verifies_exact_archive_url(self):
+        archive = b"Valkey archive"
+        digest = hashlib.sha256(archive).hexdigest()
+        url = f"{UPSTREAM}/archive/refs/tags/7.2.17.tar.gz"
+        for published, matches in [(digest, True), ("a" * 64, False)]:
+            manifest = f"hash valkey-7.2.17.tar.gz sha256 {published} {url}\n"
+            manifest += f"hash valkey-7.2.17.tar.gz sha256 {'b' * 64} https://example.com/other.tar.gz\n"
+            with self.subTest(matches=matches), patch(
+                "valkey_versions.urlopen",
+                side_effect=lambda location, timeout: BytesIO(manifest.encode() if location == HASHES else archive),
+            ):
+                if matches:
+                    self.assertEqual(source_checksum("7.2.17"), digest)
+                else:
+                    with self.assertRaisesRegex(ValueError, "does not match"):
+                        source_checksum("7.2.17")
+
+    def test_source_checksum_warns_when_hash_is_unpublished(self):
+        archive = b"Valkey archive"
+        with patch("valkey_versions.urlopen", side_effect=[BytesIO(b""), BytesIO(archive)]), patch(
+            "builtins.print"
+        ) as output:
+            self.assertEqual(source_checksum("10.0.0"), hashlib.sha256(archive).hexdigest())
+        output.assert_called_once_with("::warning::No Valkey-published source checksum for 10.0.0")

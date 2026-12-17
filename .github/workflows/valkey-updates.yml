@@ -22,7 +22,9 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.VALKEY_BOT_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Update and verify pins
+        run: python3 scripts/valkey_versions.py update versions.sha256
       - name: Update pins and open or refresh the pull request
         shell: bash
         env:

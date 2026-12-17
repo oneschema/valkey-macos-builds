@@ -6,6 +6,7 @@ import sys
 from urllib.request import urlopen
 
 UPSTREAM = "https://github.com/valkey-io/valkey"
+HASHES = "https://raw.githubusercontent.com/valkey-io/valkey-hashes/main/README"
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 PIN = re.compile(rf"[0-9a-f]{{64}}  valkey-({VERSION})\.tar\.gz")
 
@@ -57,12 +58,35 @@ def update(lines, tags, checksum):
     return updated
 
 
+def published_checksum(manifest, url):
+    hashes = set()
+    for line in manifest.splitlines():
+        fields = line.split()
+        if len(fields) == 5 and fields[0] == "hash" and fields[4] == url:
+            if fields[2] != "sha256" or not re.fullmatch(r"[0-9a-f]{64}", fields[3]):
+                raise ValueError(f"Invalid published checksum for {url}")
+            hashes.add(fields[3])
+    if len(hashes) > 1:
+        raise ValueError(f"Conflicting published checksums for {url}")
+    return next(iter(hashes), None)
+
+
 def source_checksum(version):
+    url = f"{UPSTREAM}/archive/refs/tags/{version}.tar.gz"
+    with urlopen(HASHES, timeout=60) as response:
+        expected = published_checksum(response.read().decode(), url)
     digest = hashlib.sha256()
-    with urlopen(f"{UPSTREAM}/archive/refs/tags/{version}.tar.gz", timeout=60) as response:
+    with urlopen(url, timeout=60) as response:
         while chunk := response.read(1024 * 1024):
             digest.update(chunk)
-    return digest.hexdigest()
+    actual = digest.hexdigest()
+    if expected is None:
+        print(f"::warning::No Valkey-published source checksum for {version}")
+    elif actual != expected:
+        raise ValueError(f"Source checksum does not match Valkey's published hash for {version}")
+    else:
+        print(f"Verified Valkey {version} against its published source checksum")
+    return actual
 
 
 def main():

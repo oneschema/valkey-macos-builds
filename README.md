@@ -56,9 +56,10 @@ bash scripts/build-macos.sh '<version>' "$(uname -m)" dist
 
 **Valkey updates** runs daily and on demand from `main`. It hashes the
 source tarball for the newest stable tag in each major starting at 7 and
-uses the `automation/valkey-updates` branch for a single update PR. Compare
-new pins with [Valkey's published hashes](https://github.com/valkey-io/valkey-hashes/blob/main/README)
-before merging. Update PRs made with the default `GITHUB_TOKEN` don't
+uses the `automation/valkey-updates` branch for a single update PR. It checks
+new pins against [Valkey's published hashes](https://github.com/valkey-io/valkey-hashes/blob/main/README)
+and warns when no hash is available. Investigate missing hashes before
+merging. Update PRs made with the default `GITHUB_TOKEN` don't
 automatically run normal PR CI. Enable GitHub Actions to create PRs when
 using that token, or set the optional `VALKEY_BOT_TOKEN` repository secret
 to a bot PAT or GitHub App installation token with contents and pull-request

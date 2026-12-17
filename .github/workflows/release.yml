@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ (github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && !inputs.version)) && 'macos-publish' || format('macos-artifacts-{0}-{1}', github.ref, inputs.version) }}
+  group: ${{ github.ref_type == 'tag' && format('macos-publish-tag-{0}', github.ref_name) || (github.ref == 'refs/heads/main' && !inputs.version && 'macos-publish-main') || format('macos-artifacts-{0}-{1}', github.ref, inputs.version) }}
   cancel-in-progress: false
 
 jobs:
