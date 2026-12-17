@@ -84,7 +84,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          BUILD_COMMIT: ${{ github.sha }}
           REF_TYPE: ${{ github.ref_type }}
           VERSIONS: ${{ needs.plan.outputs.versions }}
-        run: bash ../scripts/publish-release.sh
+        run: |
+          BUILD_COMMIT=$(git rev-parse HEAD)
+          export BUILD_COMMIT
+          bash ../scripts/publish-release.sh
