@@ -74,5 +74,6 @@ version tag (`<version>`, without a `v` prefix), push the tag or run the
 workflow on that tag. The publisher verifies both archives, creates new tags
 at the built commit, and reserves GitHub's **Latest** label for the highest
 published stable version. If tag protection is enabled, allow GitHub Actions
-to create the release tags. If publishing fails after a tag was created,
-retry the workflow on that tag rather than moving it.
+to create the release tags. If publishing fails, rerun the failed release
+job so it reuses the original build artifacts. It verifies any existing tag
+and release assets before resuming; it never moves a tag or replaces assets.
