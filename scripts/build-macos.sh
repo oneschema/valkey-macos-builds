@@ -134,7 +134,7 @@ version_output=$("$bin/valkey-server" --version)
 printf '%s\n' "$version_output"
 [[ $version_output == *" v=$version "* ]]
 
-"$openssl_prefix/bin/openssl" req -x509 -newkey rsa:2048 -nodes -days 1 \
+"$openssl_prefix/bin/openssl" req -config /dev/null -x509 -newkey rsa:2048 -nodes -days 1 \
   -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
   -keyout key.pem -out cert.pem
 ports=$(python3 -c 'import socket; a, b = socket.socket(), socket.socket(); a.bind(("127.0.0.1", 0)); b.bind(("127.0.0.1", 0)); print(a.getsockname()[1], b.getsockname()[1])')
