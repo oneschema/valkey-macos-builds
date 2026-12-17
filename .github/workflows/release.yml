@@ -1,81 +1,92 @@
 name: macOS release
 on:
   push:
+    branches: [main]
+    paths: [versions.sha256]
     tags: ['[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       version:
-        description: Valkey version, without a v prefix
-        required: true
+        description: Bare Valkey version (blank on main publishes missing pins)
         type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: macos-release-${{ inputs.version || github.ref_name }}
+  group: ${{ github.ref_type == 'tag' && format('macos-publish-tag-{0}', github.ref_name) || (github.ref == 'refs/heads/main' && !inputs.version && 'macos-publish-main') || format('macos-artifacts-{0}-{1}', github.ref, inputs.version) }}
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    if: github.ref_type == 'tag' || inputs.version != '' || github.ref == 'refs/heads/main'
+    outputs:
+      versions: ${{ steps.plan.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: bash scripts/plan-release.sh
+
   build:
+    needs: plan
+    if: needs.plan.outputs.versions != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
+        version: ${{ fromJSON(needs.plan.outputs.versions) }}
+        platform:
           - {runner: macos-15, arch: arm64}
           - {runner: macos-15-intel, arch: x86_64}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build and smoke-test
-        shell: bash
         env:
-          VERSION: ${{ inputs.version || github.ref_name }}
-          ARCH: ${{ matrix.arch }}
-          REF_NAME: ${{ github.ref_name }}
-          REF_TYPE: ${{ github.ref_type }}
-        run: |
-          if [[ $REF_TYPE == tag && $REF_NAME != "$VERSION" ]]; then
-            echo "::error::The tag and requested Valkey version must match"
-            exit 1
-          fi
-          bash scripts/build-macos.sh "$VERSION" "$ARCH" dist
+          VERSION: ${{ matrix.version }}
+          ARCH: ${{ matrix.platform.arch }}
+        run: bash scripts/build-macos.sh "$VERSION" "$ARCH" dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: valkey-macos-${{ matrix.arch }}
+          name: valkey-${{ matrix.version }}-macos-${{ matrix.platform.arch }}
           path: dist/*
           if-no-files-found: error
           compression-level: 0
 
   release:
-    if: github.ref_type == 'tag' && github.repository == 'oneschema/valkey-macos-builds'
-    needs: build
+    if: github.repository == 'oneschema/valkey-macos-builds' && (github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && !inputs.version))
+    needs: [plan, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: valkey-macos-*
+          pattern: valkey-*-macos-*
           path: dist
           merge-multiple: true
       - name: Verify release artifacts and publish
         working-directory: dist
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          VERSIONS: ${{ needs.plan.outputs.versions }}
         run: |
-          files=()
-          for arch in arm64 x86_64; do
-            archive="valkey-$VERSION-macos-$arch.tar.gz"
-            sha256sum -c "$archive.sha256"
-            files+=("$archive" "$archive.sha256")
-          done
-          gh release create "$VERSION" "${files[@]}" --verify-tag \
-            --title "Valkey $VERSION for macOS" \
-            --notes "Unofficial macOS build of Valkey $VERSION, sponsored by OneSchema. Each archive contains source URLs, checksums, and the build commit in SOURCE.txt."
+          BUILD_COMMIT=$(git rev-parse HEAD)
+          export BUILD_COMMIT
+          bash ../scripts/publish-release.sh

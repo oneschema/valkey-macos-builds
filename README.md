@@ -39,9 +39,8 @@ from that registry. This does not change the official Linux Aqua recipe.
 
 ## Build and release
 
-`versions.sha256` pins the upstream sources from
-[Valkey's published hashes](https://github.com/valkey-io/valkey-hashes/blob/main/README)
-and the [OpenSSL release](https://github.com/openssl/openssl/releases/tag/openssl-3.5.10).
+`versions.sha256` pins the upstream source archives for Valkey and
+[OpenSSL](https://github.com/openssl/openssl/releases/tag/openssl-3.5.10).
 The build verifies both downloads before extraction, checks architecture,
 deployment target and each executable's linked libraries, and smoke-tests
 the unpacked archive with plaintext and TLS PING and Lua evaluation.
@@ -55,10 +54,26 @@ Replace `<version>` with an exact Valkey version from `versions.sha256`:
 bash scripts/build-macos.sh '<version>' "$(uname -m)" dist
 ```
 
-Use **Run workflow** on `main` for a build that only produces workflow
-artifacts. To publish, push a bare version tag (`<version>`, without a `v` prefix) from
-the reviewed commit, or manually run the workflow on that tag with a matching
-version input. The tag matches the upstream Valkey version and becomes the
-release tag. The publisher waits for both builds and refuses to overwrite an
-existing GitHub release. Protect release tags so only maintainers can create
-or move them.
+**Valkey updates** runs daily and on demand from `main`. It hashes the
+source tarball for the newest stable tag in each major starting at 7 and
+uses the `automation/valkey-updates` branch for a single update PR. It checks
+new pins against [Valkey's published hashes](https://github.com/valkey-io/valkey-hashes/blob/main/README)
+and warns when no hash is available. Investigate missing hashes before
+merging. Update PRs made with the default `GITHUB_TOKEN` don't
+automatically run normal PR CI. Enable GitHub Actions to create PRs when
+using that token, or set the optional `VALKEY_BOT_TOKEN` repository secret
+to a bot PAT or GitHub App installation token with contents and pull-request
+write access so its PRs can trigger CI. App installation tokens expire and
+need to be kept current.
+
+**macOS release** builds and publishes pinned versions that have neither a
+tag nor a release when `versions.sha256` changes on `main`. Run it on
+`main` with a blank version to publish missing pins on demand, or enter a
+version to build artifacts without publishing. To publish an existing bare
+version tag (`<version>`, without a `v` prefix), push the tag or run the
+workflow on that tag. The publisher verifies both archives, creates new tags
+at the built commit, and reserves GitHub's **Latest** label for the highest
+published stable version. If tag protection is enabled, allow GitHub Actions
+to create the release tags. If publishing fails, rerun the failed release
+job so it reuses the original build artifacts. It verifies any existing tag
+and release assets before resuming; it never moves a tag or replaces assets.
