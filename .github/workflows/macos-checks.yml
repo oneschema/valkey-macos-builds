@@ -1,0 +1,43 @@
+name: macos-checks
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, arch: arm64}
+          - {runner: macos-15-intel, arch: x86_64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and smoke-test Valkey 9.2.2
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/build-macos.sh 9.2.2 "$ARCH" dist
+
+  macos-checks-status:
+    name: macos-checks-status
+    runs-on: ubuntu-latest
+    if: ${{ always() }}
+    needs: build
+    steps:
+      - name: Check job results
+        shell: bash
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")' <<< "$NEEDS_JSON")
+          if [[ -n $failed ]]; then
+            echo "::error::The following jobs did not succeed: $failed"
+            exit 1
+          fi
+          echo "All check jobs succeeded."
