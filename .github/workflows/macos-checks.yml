@@ -5,30 +5,49 @@ permissions:
   contents: read
 
 jobs:
+  pins:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.pins.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s scripts
+      - id: pins
+        shell: bash
+        run: |
+          pins=$(python3 scripts/valkey_versions.py list versions.sha256)
+          versions=$(jq -cnR '[inputs]' <<< "$pins")
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: pins
     strategy:
       fail-fast: false
       matrix:
-        include:
+        version: ${{ fromJSON(needs.pins.outputs.versions) }}
+        platform:
           - {runner: macos-15, arch: arm64}
           - {runner: macos-15-intel, arch: x86_64}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build and smoke-test Valkey 9.2.2
+      - name: Build and smoke-test Valkey
         shell: bash
         env:
-          ARCH: ${{ matrix.arch }}
-        run: bash scripts/build-macos.sh 9.2.2 "$ARCH" dist
+          VERSION: ${{ matrix.version }}
+          ARCH: ${{ matrix.platform.arch }}
+        run: bash scripts/build-macos.sh "$VERSION" "$ARCH" dist
 
   macos-checks-status:
     name: macos-checks-status
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: build
+    needs: [pins, build]
     steps:
       - name: Check job results
         shell: bash
