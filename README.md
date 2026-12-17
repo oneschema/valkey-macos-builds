@@ -59,12 +59,23 @@ source tarball for the newest stable tag in each major starting at 7 and
 uses the `automation/valkey-updates` branch for a single update PR. It checks
 new pins against [Valkey's published hashes](https://github.com/valkey-io/valkey-hashes/blob/main/README)
 and warns when no hash is available. Investigate missing hashes before
-merging. Update PRs made with the default `GITHUB_TOKEN` don't
-automatically run normal PR CI. Enable GitHub Actions to create PRs when
-using that token, or set the optional `VALKEY_BOT_TOKEN` repository secret
-to a bot PAT or GitHub App installation token with contents and pull-request
-write access so its PRs can trigger CI. App installation tokens expire and
-need to be kept current.
+merging.
+
+To enable unattended updates, install a GitHub App on this repository only,
+with repository permissions **Contents: Read and write**, **Pull requests:
+Read and write**, and **Metadata: Read-only**. Set the repository Actions
+variable `VALKEY_BOT_APP_ID` to the App ID and the repository Actions secret
+`VALKEY_BOT_APP_PRIVATE_KEY` to its private key. The workflow mints a
+short-lived token scoped to this repository. If the App isn't configured,
+it uses the optional `VALKEY_BOT_TOKEN` bot PAT, then `GITHUB_TOKEN`.
+
+In repository settings, enable **Allow auto-merge** and **Allow squash
+merging**. Require pull requests and the `macos-checks-status` check on
+`main` so the App or PAT waits for the builds; don't grant a direct-push
+bypass. An App or PAT triggers PR CI and the release workflow's push event
+on merge. The default `GITHUB_TOKEN` requires permission to create PRs,
+may require a human to approve PR workflow runs, and skips auto-merge
+because its merge would not trigger the release workflow.
 
 **macOS release** builds and publishes pinned versions that have neither a
 tag nor a release when `versions.sha256` changes on `main`. Run it on

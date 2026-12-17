@@ -25,10 +25,31 @@ jobs:
           persist-credentials: false
       - name: Update and verify pins
         run: python3 scripts/valkey_versions.py update versions.sha256
+      - name: Check for a pin update and App configuration
+        id: update
+        env:
+          APP_CONFIGURED: ${{ vars.VALKEY_BOT_APP_ID != '' && secrets.VALKEY_BOT_APP_PRIVATE_KEY != '' }}
+        run: |
+          if ! git diff --quiet -- versions.sha256; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            echo "app-configured=$APP_CONFIGURED" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        if: steps.update.outputs.app-configured == 'true'
+        with:
+          app-id: ${{ vars.VALKEY_BOT_APP_ID }}
+          private-key: ${{ secrets.VALKEY_BOT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Update pins and open or refresh the pull request
+        if: steps.update.outputs.changed == 'true'
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.VALKEY_BOT_TOKEN || github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.VALKEY_BOT_TOKEN || github.token }}
+          AUTO_MERGE: ${{ steps.app.outputs.token != '' || secrets.VALKEY_BOT_TOKEN != '' }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
