@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -71,7 +72,7 @@ def published_checksum(manifest, url):
     return next(iter(hashes), None)
 
 
-def source_checksum(version):
+def source_checksum(version, unpublished=None):
     url = f"{UPSTREAM}/archive/refs/tags/{version}.tar.gz"
     with urlopen(HASHES, timeout=60) as response:
         expected = published_checksum(response.read().decode(), url)
@@ -82,6 +83,8 @@ def source_checksum(version):
     actual = digest.hexdigest()
     if expected is None:
         print(f"::warning::No Valkey-published source checksum for {version}")
+        if unpublished is not None:
+            unpublished.append(version)
     elif actual != expected:
         raise ValueError(f"Source checksum does not match Valkey's published hash for {version}")
     else:
@@ -104,11 +107,15 @@ def main():
         if not (candidates := latest(tags)):
             raise ValueError("No stable upstream tags found")
         print("Newest upstream stable tags:", ", ".join(candidates[i] for i in sorted(candidates)))
-        updated = update(lines, tags, source_checksum)
+        unpublished = []
+        updated = update(lines, tags, lambda version: source_checksum(version, unpublished))
         if lines != updated:
             path.write_text("\n".join(updated) + "\n")
         else:
             print("No newer Valkey pins")
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a") as stream:
+                print(f"unpublished-versions={', '.join(unpublished)}", file=stream)
     else:
         raise ValueError(f"Unknown command: {command}")
 

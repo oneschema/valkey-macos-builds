@@ -58,8 +58,9 @@ bash scripts/build-macos.sh '<version>' "$(uname -m)" dist
 source tarball for the newest stable tag in each major starting at 7 and
 uses the `automation/valkey-updates` branch for a single update PR. It checks
 new pins against [Valkey's published hashes](https://github.com/valkey-io/valkey-hashes/blob/main/README)
-and warns when no hash is available. Investigate missing hashes before
-merging.
+and warns when no hash is available. If any updated version lacks a
+published source checksum, the workflow lists it in the PR body and does
+not auto-merge. Investigate those pins before merging manually.
 
 To enable unattended updates, install a GitHub App on this repository only,
 with repository permissions **Contents: Read and write**, **Pull requests:
