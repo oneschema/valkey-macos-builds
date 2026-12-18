@@ -2,8 +2,10 @@ import unittest
 from unittest.mock import patch
 from io import BytesIO
 import hashlib
+from pathlib import Path
+import tempfile
 
-from valkey_versions import HASHES, UPSTREAM, latest, source_checksum, update
+from valkey_versions import HASHES, UPSTREAM, latest, main, source_checksum, update
 
 
 def pin(version, digit="a"):
@@ -61,3 +63,24 @@ class VersionTests(unittest.TestCase):
         ) as output:
             self.assertEqual(source_checksum("10.0.0"), hashlib.sha256(archive).hexdigest())
         output.assert_called_once_with("::warning::No Valkey-published source checksum for 10.0.0")
+
+    def test_update_outputs_only_new_versions_without_published_hashes(self):
+        archive = b"Valkey archive"
+        digest = hashlib.sha256(archive).hexdigest()
+        manifest = f"hash valkey-8.1.1.tar.gz sha256 {digest} {UPSTREAM}/archive/refs/tags/8.1.1.tar.gz\n"
+        tags = "ref refs/tags/7.2.9\nref refs/tags/8.1.1\nref refs/tags/9.0.0\nref refs/tags/10.0.0\n"
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp, "versions.sha256")
+            output = Path(temp, "output")
+            path.write_text(pin("7.2.9") + "\n")
+            with patch("sys.argv", ["valkey_versions.py", "update", str(path)]), patch.dict(
+                "os.environ", {"GITHUB_OUTPUT": str(output)}
+            ), patch("valkey_versions.subprocess.check_output", return_value=tags), patch(
+                "valkey_versions.urlopen",
+                side_effect=lambda url, timeout: BytesIO(manifest.encode() if url == HASHES else archive),
+            ):
+                main()
+            self.assertEqual(output.read_text(), "unpublished-versions=9.0.0, 10.0.0\n")
+            self.assertEqual(path.read_text().splitlines(), [
+                pin("7.2.9"), *(f"{digest}  valkey-{version}.tar.gz" for version in ["8.1.1", "9.0.0", "10.0.0"]),
+            ])
