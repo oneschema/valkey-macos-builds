@@ -21,8 +21,14 @@ fi
 
 body='Updates the source checksums for the newest stable upstream Valkey release in each supported major. The update job compares new pins with published Valkey hashes where available; see its logs for any missing published hashes.'
 missing_hashes=${UNPUBLISHED_VERSIONS:-}
-pr_info=$(gh pr list --state open --base main --head "$branch" --json number,autoMergeRequest,body \
-  --jq '.[0] | select(. != null) | [.number, (.autoMergeRequest != null), (.body | contains("No Valkey-published source checksum for:"))] | @tsv')
+repo=${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}
+pr_info=$(gh api --method GET --paginate "repos/$repo/pulls" \
+  -f state=open -f base=main -f "head=${repo%%/*}:$branch" |
+  jq -rs --arg repo "$repo" --arg branch "$branch" '
+    [.[][] | select(.head.repo.full_name == $repo and .head.ref == $branch)][0]
+    | select(. != null)
+    | [.number, (.auto_merge != null), ((.body // "") | contains("No Valkey-published source checksum for:"))]
+    | @tsv')
 IFS=$'\t' read -r pr auto_merge_requested has_warning <<< "$pr_info"
 if [[ -n $missing_hashes ]]; then
   printf -v body '%s\n\n**No Valkey-published source checksum for:** %s. Auto-merge is disabled; investigate these pins before merging.' "$body" "$missing_hashes"

@@ -74,7 +74,9 @@ In repository settings, enable **Allow auto-merge** and **Allow squash
 merging**. Require pull requests and the `macos-checks-status` check on
 `main` so the App or PAT waits for the builds; don't grant a direct-push
 bypass. An App or PAT triggers PR CI and the release workflow's push event
-on merge. The default `GITHUB_TOKEN` requires permission to create PRs,
+on merge. If release policy requires human sign-off, set at least one
+required approving review on `main`; auto-merge will wait for it.
+The default `GITHUB_TOKEN` requires permission to create PRs,
 may require a human to approve PR workflow runs, and skips auto-merge
 because its merge would not trigger the release workflow.
 
